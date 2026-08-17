@@ -214,6 +214,7 @@ def refresh_forecast_cache():
     today = datetime.utcnow().date()
     for d in common_dates:
         tmax_vals, tmin_vals, rh_vals, cloud_vals, wind_vals, sm_vals = [], [], [], [], [], []
+        dew_vals, precip_vals, press_vals, sw_vals = [], [], [], []
         for df in daily_records.values():
             if d in df.index:
                 row = df.loc[d]
@@ -223,6 +224,10 @@ def refresh_forecast_cache():
                 cloud_vals.append(row["cloud_fraction"])
                 wind_vals.append(row["wind_speed"])
                 sm_vals.append(row["soil_moisture"])
+                dew_vals.append(row["dewpoint"])
+                precip_vals.append(row["precip_mm"])
+                press_vals.append(row["surface_pressure"])
+                sw_vals.append(row["sw_net"])
         raw_daily.append({
             "date": d.strftime("%Y-%m-%d"),
             "tmax": float(np.mean(tmax_vals)) if tmax_vals else None,
@@ -231,6 +236,10 @@ def refresh_forecast_cache():
             "cloud_fraction": float(np.mean(cloud_vals)) if cloud_vals else None,
             "wind_speed": float(np.mean(wind_vals)) if wind_vals else None,
             "soil_moisture": float(np.mean(sm_vals)) if sm_vals else None,
+            "dewpoint": float(np.mean(dew_vals)) if dew_vals else None,
+            "precipitation": float(np.mean(precip_vals)) if precip_vals else None,
+            "surface_pressure": float(np.mean(press_vals)) / 100.0 if press_vals else None,
+            "sw_net": float(np.mean(sw_vals)) if sw_vals else None,
             "is_forecast": d >= today
         })
 
@@ -930,15 +939,24 @@ body {
 
     <h2 class="section-title"><i class="fas fa-table"></i> Raw Daily Values</h2>
     <div class="card" style="overflow-x:auto;">
-        <table class="live-table" id="live-data-table">
+        <table class="live-table" id="live-data-table" style="min-width: 950px;">
             <thead>
                 <tr>
-                    <th>Date</th><th>Tmax (°C)</th><th>Tmin (°C)</th><th>Rel. Humidity (%)</th>
-                    <th>Cloud (%)</th><th>Wind (m/s)</th><th>Soil Moisture</th>
+                    <th>Date</th>
+                    <th>Tmax (°C)</th>
+                    <th>Tmin (°C)</th>
+                    <th>Dew Point (°C)</th>
+                    <th>Precip (mm)</th>
+                    <th>Pressure (hPa)</th>
+                    <th>Wind (m/s)</th>
+                    <th>Solar SW (W/m²)</th>
+                    <th>Cloud (%)</th>
+                    <th>Soil Moisture</th>
+                    <th>Rel. Humidity (%)</th>
                 </tr>
             </thead>
             <tbody id="live-data-tbody">
-                <tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Loading live feed…</td></tr>
+                <tr><td colspan="11" style="text-align:center;color:var(--text-muted);">Loading live feed…</td></tr>
             </tbody>
         </table>
     </div>
@@ -1266,16 +1284,20 @@ function loadLiveData() {
                 <td>${d.date}${d.is_forecast ? ' (forecast)' : ''}</td>
                 <td>${d.tmax != null ? d.tmax.toFixed(1) : '—'}</td>
                 <td>${d.tmin != null ? d.tmin.toFixed(1) : '—'}</td>
-                <td>${d.rel_humidity != null ? d.rel_humidity.toFixed(0) : '—'}</td>
-                <td>${d.cloud_fraction != null ? d.cloud_fraction.toFixed(0) : '—'}</td>
+                <td>${d.dewpoint != null ? d.dewpoint.toFixed(1) : '—'}</td>
+                <td>${d.precipitation != null ? d.precipitation.toFixed(2) : '—'}</td>
+                <td>${d.surface_pressure != null ? d.surface_pressure.toFixed(1) : '—'}</td>
                 <td>${d.wind_speed != null ? d.wind_speed.toFixed(1) : '—'}</td>
+                <td>${d.sw_net != null ? d.sw_net.toFixed(1) : '—'}</td>
+                <td>${d.cloud_fraction != null ? d.cloud_fraction.toFixed(0) : '—'}</td>
                 <td>${d.soil_moisture != null ? d.soil_moisture.toFixed(3) : '—'}</td>
+                <td>${d.rel_humidity != null ? d.rel_humidity.toFixed(0) : '—'}</td>
             </tr>
         `).join('');
     })
     .catch(() => {
         document.getElementById('live-data-tbody').innerHTML =
-            '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Could not reach the live data endpoint.</td></tr>';
+            '<tr><td colspan="11" style="text-align:center;color:var(--text-muted);">Could not reach the live data endpoint.</td></tr>';
     });
 }
 
@@ -1476,6 +1498,10 @@ def live_data():
             day_cloud = 40.0 + 20.0 * np.cos(offset / 4.0) + np.random.uniform(-10, 10)
             day_wind = 4.0 + 1.5 * np.sin(offset / 2.0) + np.random.uniform(-0.5, 0.5)
             day_sm = 0.15 + 0.05 * np.sin(offset / 5.0) + np.random.uniform(-0.01, 0.01)
+            day_dew = day_tmin - 2.0 + np.random.uniform(-1, 1)
+            day_prec = float(np.random.choice([0.0, 0.0, 0.0, 1.2, 5.4, 0.2], p=[0.5, 0.2, 0.1, 0.1, 0.05, 0.05]))
+            day_press = 1008.0 + 4.0 * np.cos(offset / 6.0) + np.random.uniform(-2, 2)
+            day_sw = 230.0 + 25.0 * np.sin(offset / 10.0) + np.random.uniform(-10, 10)
             daily.append({
                 "date": d.strftime("%Y-%m-%d"),
                 "tmax": round(day_tmax, 2),
@@ -1484,6 +1510,10 @@ def live_data():
                 "cloud_fraction": round(day_cloud, 1),
                 "wind_speed": round(day_wind, 2),
                 "soil_moisture": round(day_sm, 3),
+                "dewpoint": round(day_dew, 2),
+                "precipitation": round(day_prec, 2),
+                "surface_pressure": round(day_press, 1),
+                "sw_net": round(day_sw, 1),
                 "is_forecast": offset > 0
             })
 
