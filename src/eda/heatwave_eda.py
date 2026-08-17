@@ -67,7 +67,7 @@ CMAP_RAIN  = "Blues"
 CMAP_RAD   = "YlOrRd"
 
 # ── Load dataset ──────────────────────────────────────────────────────────────
-NC_PATH = "/mnt/user-data/uploads/india_merged_2001_2025.nc"
+NC_PATH = "india_merged_2001_2025.nc"
 print("Loading dataset …")
 ds = xr.open_dataset(NC_PATH)
 
