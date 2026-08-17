@@ -275,7 +275,7 @@ india-heatwave-forecasting/
 
 ```bash
 # Clone the repository
-git clone https://github.com/[TODO: username]/india-heatwave-forecasting.git
+git clone https://github.com/abhinav2158/india-heatwave-forecasting.git
 cd india-heatwave-forecasting
 
 # Create a virtual environment
@@ -420,6 +420,6 @@ If you use this code or methodology, please cite:
 
 ## Contact
 
-**Author:** [TODO: Your Name]
-**Email:** [TODO: your.email@example.com]
-**GitHub:** [TODO: github.com/username]
+**Author:** Abhinav Attri
+**Email:** abhinavattri2004@gmail.com
+**GitHub:** [github.com/abhinav2158](https://github.com/abhinav2158)
