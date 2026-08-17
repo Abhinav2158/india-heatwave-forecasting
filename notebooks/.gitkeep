@@ -1,0 +1,6 @@
+# Notebooks
+
+Optional directory for exploratory Jupyter notebooks.
+
+Place any `.ipynb` files here. They are excluded from git via `.gitignore`
+(`.ipynb_checkpoints/` is ignored; commit notebooks themselves if desired).

@@ -1,0 +1,46 @@
+# ─── Large data / binary files (do NOT commit) ──────────────────────────────
+*.nc
+*.npy
+*.pt
+*.pth
+*.h5
+*.hdf5
+*.pkl
+*.pickle
+
+# ─── Python ──────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# ─── Virtual environments ────────────────────────────────────────────────────
+venv/
+env/
+.venv/
+torch_env/
+conda_env/
+
+# ─── Jupyter ─────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+
+# ─── IDE / editor ────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ─── OS artifacts ────────────────────────────────────────────────────────────
+.DS_Store
+desktop.ini
+
+# ─── Logs / temp ─────────────────────────────────────────────────────────────
+*.log
+tmp/
+temp/

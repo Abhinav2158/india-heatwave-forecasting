@@ -1,0 +1,28 @@
+# Trained Model Weights
+
+This directory stores the trained ConvLSTM model checkpoint (`ConvLSTM_best.pt`).
+
+**The `.pt` file is not committed to git** (it is ~1.1 MB but binary files
+don't version well and the model may be regenerated).
+
+## How to obtain the weights
+
+**Option A — Download from release assets:**
+> [TODO: link to GitHub Release / Google Drive / Hugging Face]
+
+**Option B — Retrain from scratch:**
+```bash
+cd src/pipeline
+python heatwave_pipeline.py
+```
+The pipeline will save `ConvLSTM_best.pt` into `pipeline_outputs/models/`.
+Copy it here:
+```bash
+cp pipeline_outputs/models/ConvLSTM_best.pt models/
+```
+
+## Expected file
+
+| File | Size | Description |
+|---|---|---|
+| `ConvLSTM_best.pt` | ~1.1 MB | Best-epoch weights (2-layer ConvLSTM, 64→32 hidden) |
