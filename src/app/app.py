@@ -95,9 +95,9 @@ _NORM_STATS = None
 _MODEL_READY = False
 try:
     norm_df = pd.read_csv(f"{MET_DIR}/normalisation_stats.csv", index_col=0)
-    _NORM_STATS = {feat: {"mean": float(norm_df.loc["mean", feat]),
-                           "std":  float(norm_df.loc["std", feat])}
-                   for feat in FEAT_NAMES}
+    _NORM_STATS = {feat: {"mean": float(norm_df.loc[feat, "mean"]),
+                       "std":  float(norm_df.loc[feat, "std"])}
+               for feat in FEAT_NAMES}
     _MODEL = HeatwaveConvLSTM(N_CHANNELS).to(DEVICE)
     _MODEL.load_state_dict(torch.load(f"{MDL_DIR}/ConvLSTM_best.pt", map_location=DEVICE))
     _MODEL.eval()
@@ -210,9 +210,34 @@ def refresh_forecast_cache():
             pred_C = pred_z * _SI_T + _MU_T
             leads[lead] = {"date": common_dates[target_idx], "map": pred_C}
 
+    raw_daily = []
+    today = datetime.utcnow().date()
+    for d in common_dates:
+        tmax_vals, tmin_vals, rh_vals, cloud_vals, wind_vals, sm_vals = [], [], [], [], [], []
+        for df in daily_records.values():
+            if d in df.index:
+                row = df.loc[d]
+                tmax_vals.append(row["tmax"])
+                tmin_vals.append(row["tmin"])
+                rh_vals.append(row["rel_humidity"])
+                cloud_vals.append(row["cloud_fraction"])
+                wind_vals.append(row["wind_speed"])
+                sm_vals.append(row["soil_moisture"])
+        raw_daily.append({
+            "date": d.strftime("%Y-%m-%d"),
+            "tmax": float(np.mean(tmax_vals)) if tmax_vals else None,
+            "tmin": float(np.mean(tmin_vals)) if tmin_vals else None,
+            "rel_humidity": float(np.mean(rh_vals)) if rh_vals else None,
+            "cloud_fraction": float(np.mean(cloud_vals)) if cloud_vals else None,
+            "wind_speed": float(np.mean(wind_vals)) if wind_vals else None,
+            "soil_moisture": float(np.mean(sm_vals)) if sm_vals else None,
+            "is_forecast": d >= today
+        })
+
     with _cache_lock:
         FORECAST_CACHE["timestamp"] = datetime.utcnow()
         FORECAST_CACHE["leads"] = leads
+        FORECAST_CACHE["raw_daily"] = raw_daily
     print(f"  [live-forecast] cache refreshed @ {FORECAST_CACHE['timestamp']} UTC")
 
 
@@ -665,6 +690,23 @@ body {
 .data-chip-label { font-size:0.74em; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.7px; }
 .data-chip-value { font-family:'DM Serif Display',serif; font-size:1.35em; color:var(--info); margin-top:3px; line-height:1; }
 .data-chip-sub   { font-size:0.77em; color:var(--text-muted); margin-top:2px; }
+
+/* ===== LIVE DATA SECTION ===== */
+.live-status-dot { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:6px; }
+.live-status-dot.ok   { background:var(--success); box-shadow:0 0 0 3px rgba(46,125,50,0.15); }
+.live-status-dot.warn { background:var(--warning); box-shadow:0 0 0 3px rgba(249,168,37,0.15); }
+.caveat-item {
+    display:flex; align-items:flex-start; gap:10px; padding:11px 13px;
+    border-radius:9px; background:#fff8e1; border:1px solid #ffe082;
+    font-size:0.87em; color:var(--text-secondary); line-height:1.5; margin-bottom:8px;
+}
+.caveat-item i { color:#f57f17; margin-top:2px; flex-shrink:0; }
+.caveat-item:last-child { margin-bottom:0; }
+.live-table { width:100%; border-collapse:collapse; font-size:0.84em; }
+.live-table th, .live-table td { padding:8px 10px; text-align:right; border-bottom:1px solid var(--border-light); }
+.live-table th:first-child, .live-table td:first-child { text-align:left; }
+.live-table th { color:var(--text-muted); font-weight:600; text-transform:uppercase; font-size:0.75em; letter-spacing:0.4px; }
+.live-table tr.forecast-row td { color:var(--info); font-weight:600; background:var(--info-light); }
 </style>
 </head>
 <body>
@@ -678,6 +720,7 @@ body {
     <div class="navbar-menu">
         <button class="nav-btn active" onclick="showSection('home',this)"><i class="fas fa-house"></i> Home</button>
         <button class="nav-btn" onclick="showSection('forecast',this)"><i class="fas fa-map-location-dot"></i> Forecast</button>
+        <button class="nav-btn" onclick="showSection('livedata',this)"><i class="fas fa-satellite-dish"></i> Live Data</button>
         <button class="nav-btn" onclick="showSection('analysis',this)"><i class="fas fa-chart-line"></i> Analysis</button>
         <button class="nav-btn" onclick="showSection('results',this)"><i class="fas fa-images"></i> Results</button>
     </div>
@@ -696,7 +739,7 @@ body {
     <div class="grid grid-4" style="margin-bottom:24px;">
         <div class="stat-card"><div class="stat-label"><i class="fas fa-satellite"></i> Coverage</div><div class="stat-value">India</div><div class="stat-sub">1° resolution grid</div></div>
         <div class="stat-card"><div class="stat-label"><i class="fas fa-brain"></i> Model</div><div class="stat-value">ConvLSTM</div><div class="stat-sub">Spatiotemporal deep learning</div></div>
-        <div class="stat-card"><div class="stat-label"><i class="fas fa-calendar"></i> Training Data</div><div class="stat-value">20 yrs</div><div class="stat-sub">2001 – 2020 historical</div></div>
+        <div class="stat-card"><div class="stat-label"><i class="fas fa-calendar"></i> Training Data</div><div class="stat-value">25 yrs</div><div class="stat-sub">2001 – 2025 historical</div></div>
         <div class="stat-card"><div class="stat-label"><i class="fas fa-database"></i> Data Sources</div><div class="stat-value">3</div><div class="stat-sub">IMD · CERES · ERA5</div></div>
     </div>
 
@@ -734,7 +777,7 @@ body {
     <!-- Key Features -->
     <h2 class="section-title"><i class="fas fa-bell"></i> Key Features</h2>
     <div class="grid grid-2">
-        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-bullseye"></i></div><h3>Accurate Prediction</h3></div><p style="color:var(--text-secondary);font-size:0.91em;">Deep learning model trained on 20 years of satellite and weather data for high-precision temperature forecasts.</p></div>
+        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-bullseye"></i></div><h3>Accurate Prediction</h3></div><p style="color:var(--text-secondary);font-size:0.91em;">Deep learning model trained on 25 years of satellite and weather data for high-precision temperature forecasts.</p></div>
         <div class="card"><div class="card-header"><div class="card-icon" style="background:#fff3e0;color:var(--secondary);"><i class="fas fa-shield"></i></div><h3>Heatwave Detection</h3></div><p style="color:var(--text-secondary);font-size:0.91em;">Identifies heatwave conditions using meteorological thresholds (95th percentile of tmax) specific to each region.</p></div>
         <div class="card"><div class="card-header"><div class="card-icon" style="background:#fffde7;color:var(--warning);"><i class="fas fa-triangle-exclamation"></i></div><h3>Smart Advisories</h3></div><p style="color:var(--text-secondary);font-size:0.91em;">Context-aware health advisories tailored to temperature levels and severity, with specific recommendations.</p></div>
         <div class="card"><div class="card-header"><div class="card-icon" style="background:var(--info-light);color:var(--info);"><i class="fas fa-map"></i></div><h3>Interactive Mapping</h3></div><p style="color:var(--text-secondary);font-size:0.91em;">Click anywhere on the map to get instant forecasts, location details, and personalized safety recommendations.</p></div>
@@ -743,7 +786,7 @@ body {
     <!-- Data & Methodology -->
     <h2 class="section-title"><i class="fas fa-database"></i> Data & Methodology</h2>
     <div class="grid grid-3">
-        <div class="card"><div class="card-header"><div class="card-icon" style="background:#ffebee;color:#c62828;"><i class="fas fa-thermometer-half"></i></div><h3>IMD Data</h3></div><div class="chip" style="margin-bottom:8px;">Ground-based stations</div><p style="color:var(--text-secondary);font-size:0.88em;margin-top:8px;">Maximum and minimum temperature observations from India Meteorological Department stations for 2001-2020.</p></div>
+        <div class="card"><div class="card-header"><div class="card-icon" style="background:#ffebee;color:#c62828;"><i class="fas fa-thermometer-half"></i></div><h3>IMD Data</h3></div><div class="chip" style="margin-bottom:8px;">Ground-based stations</div><p style="color:var(--text-secondary);font-size:0.88em;margin-top:8px;">Maximum and minimum temperature observations from India Meteorological Department stations for 2001-2025.</p></div>
         <div class="card"><div class="card-header"><div class="card-icon" style="background:#fffde7;color:#f9a825;"><i class="fas fa-sun"></i></div><h3>CERES Data</h3></div><div class="chip" style="background:#fffde7;color:#f57f17;border-color:#ffe082;margin-bottom:8px;">NASA Satellite</div><p style="color:var(--text-secondary);font-size:0.88em;margin-top:8px;">Radiation measurements capturing shortwave and longwave solar energy distribution patterns from orbit.</p></div>
         <div class="card"><div class="card-header"><div class="card-icon" style="background:var(--success-light);color:var(--success);"><i class="fas fa-cloud"></i></div><h3>ERA5 Data</h3></div><div class="chip" style="background:var(--success-light);color:var(--success);border-color:#a5d6a7;margin-bottom:8px;">ECMWF Reanalysis</div><p style="color:var(--text-secondary);font-size:0.88em;margin-top:8px;">Global atmospheric reanalysis including pressure, humidity, wind speed, and precipitation at high resolution.</p></div>
     </div>
@@ -753,7 +796,7 @@ body {
         <div class="data-chips">
             <div class="data-chip"><div class="data-chip-label">Grid Resolution</div><div class="data-chip-value">1° × 1°</div><div class="data-chip-sub">~111 km × 111 km</div></div>
             <div class="data-chip"><div class="data-chip-label">Geographic Coverage</div><div class="data-chip-value">India</div><div class="data-chip-sub">68°E–97°E, 8°N–35°N</div></div>
-            <div class="data-chip"><div class="data-chip-label">Temporal Coverage</div><div class="data-chip-value">20 Years</div><div class="data-chip-sub">2001 – 2020</div></div>
+            <div class="data-chip"><div class="data-chip-label">Temporal Coverage</div><div class="data-chip-value">2001–2025</div><div class="data-chip-sub">Gap: Jul 10 – Dec 31, 2020</div></div>
         </div>
     </div>
 
@@ -834,6 +877,76 @@ body {
 
 <div class="section-divider"></div>
 
+<!-- ======================================================= LIVE DATA ======================================================= -->
+<div id="livedata" class="section">
+
+    <div class="page-header">
+        <h1><span class="accent">Live</span> Open-Meteo Data Feed</h1>
+        <p>Transparency view into the raw weather data pulled from Open-Meteo for every India grid point, the ConvLSTM cache status, and the known approximations in the live pipeline (vs. the offline ERA5/CERES training data).</p>
+    </div>
+
+    <div class="grid grid-4" style="margin-bottom:8px;">
+        <div class="stat-card">
+            <div class="stat-label"><i class="fas fa-circle"></i> Model Status</div>
+            <div class="stat-value" id="live-model-status" style="font-size:1.3em;">—</div>
+            <div class="stat-sub" id="live-model-sub">Checking…</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label"><i class="fas fa-clock-rotate-left"></i> Last Refreshed</div>
+            <div class="stat-value" id="live-last-refresh" style="font-size:1.3em;">—</div>
+            <div class="stat-sub" id="live-last-refresh-sub">—</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label"><i class="fas fa-hourglass-half"></i> Refresh Interval</div>
+            <div class="stat-value" id="live-refresh-interval" style="font-size:1.3em;">—</div>
+            <div class="stat-sub">Auto re-fetch cadence</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label"><i class="fas fa-satellite-dish"></i> Source</div>
+            <div class="stat-value" style="font-size:1.3em;">Open-Meteo</div>
+            <div class="stat-sub">Forecast API, per grid point</div>
+        </div>
+    </div>
+
+    <h2 class="section-title"><i class="fas fa-triangle-exclamation"></i> Known Approximations (Live vs. Training Data)</h2>
+    <div class="card">
+        <div id="live-caveats">
+            <div class="caveat-item"><i class="fas fa-sun"></i><span><strong>Net shortwave radiation:</strong> approximated as raw Open-Meteo shortwave_radiation (no sw-up/albedo term available from the free tier, unlike the CERES sw_net used in training).</span></div>
+            <div class="caveat-item"><i class="fas fa-cloud-sun"></i><span><strong>Longwave downwelling:</strong> not available from Open-Meteo — filled with the constant training-period mean for this channel, so it carries no real daily signal.</span></div>
+            <div class="caveat-item"><i class="fas fa-water"></i><span><strong>Soil moisture:</strong> Open-Meteo's 0–1cm surface layer, shallower than the ERA5 layer used in training.</span></div>
+        </div>
+    </div>
+
+    <h2 class="section-title"><i class="fas fa-chart-line"></i> India-Mean Raw Feed (Fetched Window)</h2>
+    <div class="description">
+        <strong>What this shows:</strong> the India-wide average of each raw variable as pulled directly from Open-Meteo for the trailing history window and the forecast horizon, before normalisation and before the ConvLSTM runs. This is the actual input the model sees, not the model's output.
+    </div>
+    <div class="chart-container" style="height:320px; margin-bottom:20px;">
+        <canvas id="live-temp-chart"></canvas>
+    </div>
+    <div class="chart-container" style="height:320px; margin-bottom:20px;">
+        <canvas id="live-atmos-chart"></canvas>
+    </div>
+
+    <h2 class="section-title"><i class="fas fa-table"></i> Raw Daily Values</h2>
+    <div class="card" style="overflow-x:auto;">
+        <table class="live-table" id="live-data-table">
+            <thead>
+                <tr>
+                    <th>Date</th><th>Tmax (°C)</th><th>Tmin (°C)</th><th>Rel. Humidity (%)</th>
+                    <th>Cloud (%)</th><th>Wind (m/s)</th><th>Soil Moisture</th>
+                </tr>
+            </thead>
+            <tbody id="live-data-tbody">
+                <tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Loading live feed…</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+</div><!-- /livedata -->
+
+<div class="section-divider"></div>
+
 <!-- ======================================================= ANALYSIS ======================================================= -->
 <div id="analysis" class="section">
     <div class="page-header">
@@ -843,7 +956,7 @@ body {
 
     <h2 class="section-title"><i class="fas fa-map-pin"></i> Spatial Analysis</h2>
     <div class="grid grid-2">
-        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-layer-group"></i></div><h3>India Mask & Coverage</h3></div><img src="/figures/fig00_india_mask.png" alt="India Mask"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Spatial domain covering India with 0.25° grid resolution.</p></div>
+        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-layer-group"></i></div><h3>India Mask & Coverage</h3></div><img src="/figures/fig00_india_mask.png" alt="India Mask"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Spatial domain covering India, 1° grid resolution.</p></div>
         <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-chart-bar"></i></div><h3>Variable Distributions</h3></div><img src="/figures/fig01_variable_distributions.png" alt="Variable Distributions"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Distribution of input meteorological variables.</p></div>
     </div>
 
@@ -855,13 +968,13 @@ body {
 
     <h2 class="section-title"><i class="fas fa-calendar-alt"></i> Temporal Trends</h2>
     <div class="grid grid-2">
-        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-circle-notch"></i></div><h3>Annual Cycle</h3></div><img src="/figures/fig04_annual_cycle.png" alt="Annual Cycle"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Mean annual temperature cycle during 2001-2020 period.</p></div>
+        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-circle-notch"></i></div><h3>Annual Cycle</h3></div><img src="/figures/fig04_annual_cycle.png" alt="Annual Cycle"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Mean annual temperature cycle during the 2001-2025 period.</p></div>
         <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-arrow-trend-up"></i></div><h3>Annual Trend</h3></div><img src="/figures/fig05_annual_trend.png" alt="Annual Trend"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Long-term warming trend in maximum temperatures.</p></div>
     </div>
 
     <h2 class="section-title"><i class="fas fa-fire-alt"></i> Heatwave Characterization</h2>
     <div class="grid grid-2">
-        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-ruler"></i></div><h3>Definition & Threshold</h3></div><img src="/figures/fig06_relative_heatwave_definition.png" alt="Heatwave Definition"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Heatwave threshold defined as 95th percentile of tmax.</p></div>
+        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-ruler"></i></div><h3>Definition & Threshold</h3></div><img src="/figures/fig06_relative_heatwave_definition.png" alt="Heatwave Definition"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Heatwave threshold defined as local 95th percentile of tmax (train years ≤2020 only).</p></div>
         <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-chart-bar"></i></div><h3>Frequency</h3></div><img src="/figures/fig07_heatwave_frequency.png" alt="Heatwave Frequency"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Annual frequency of heatwave days across regions.</p></div>
     </div>
 
@@ -878,13 +991,13 @@ body {
 <div id="results" class="section">
     <div class="page-header">
         <h1>Model <span class="accent">Performance</span> & Results</h1>
-        <p>Comprehensive evaluation of the ConvLSTM model including ablation studies, spatial error analysis, seasonal performance, and lead-time predictions.</p>
+        <p>Comprehensive evaluation of the ConvLSTM model including test-set metrics, spatial error analysis, seasonal performance, lead-time predictions, and the operational forecast demo.</p>
     </div>
 
-    <h2 class="section-title"><i class="fas fa-microscope"></i> Ablation Studies</h2>
+    <h2 class="section-title"><i class="fas fa-microscope"></i> Test-Set Metrics & Feature Importance</h2>
     <div class="grid grid-2">
-        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-vials"></i></div><h3>Model Ablation</h3></div><img src="/figures/fig10_ablation.png" alt="Ablation Study"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Impact of different components on model performance (M0, M1, M2).</p></div>
-        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-brain"></i></div><h3>Feature Importance</h3></div><img src="/figures/fig16_feature_importance.png" alt="Feature Importance"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Relative importance of input features for predictions.</p></div>
+        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-vials"></i></div><h3>Test-Set Performance</h3></div><img src="/figures/fig10_convlstm_metrics.png" alt="Test-Set Metrics"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">RMSE, R², and CSI on the held-out 2023–2025 test set.</p></div>
+        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-brain"></i></div><h3>Feature Importance</h3></div><img src="/figures/fig16_feature_importance.png" alt="Feature Importance"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Occlusion-based relative importance of input features for predictions.</p></div>
     </div>
 
     <h2 class="section-title"><i class="fas fa-chart-line"></i> Error Analysis</h2>
@@ -894,12 +1007,18 @@ body {
     </div>
 
     <h2 class="section-title"><i class="fas fa-hourglass-end"></i> Lead-Time Performance</h2>
-    <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-forward"></i></div><h3>Lead-Time Accuracy</h3></div><img src="/figures/fig13_leadtime.png" alt="Lead-Time"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Model performance as function of forecast lead-time (days ahead).</p></div>
+    <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-forward"></i></div><h3>Lead-Time Accuracy</h3></div><img src="/figures/fig13_leadtime.png" alt="Lead-Time"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Model performance as function of forecast lead-time (1/2/3/5 days ahead).</p></div>
 
-    <h2 class="section-title"><i class="fas fa-graduation-cap"></i> Training & Learning</h2>
+    <h2 class="section-title"><i class="fas fa-graduation-cap"></i> Training & Case Study</h2>
     <div class="grid grid-2">
         <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-chart-area"></i></div><h3>Training Curves</h3></div><img src="/figures/fig15_training_curves.png" alt="Training Curves"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Loss convergence and learning dynamics during model training.</p></div>
-        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-microscope"></i></div><h3>Case Study Analysis</h3></div><img src="/figures/fig14_case_study.png" alt="Case Study"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Detailed case study of model predictions vs observations.</p></div>
+        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-microscope"></i></div><h3>Peak Heatwave Case Study</h3></div><img src="/figures/fig14_case_study.png" alt="Case Study"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Detailed case study of model predictions vs observations for the peak test-period heatwave.</p></div>
+    </div>
+
+    <h2 class="section-title"><i class="fas fa-satellite"></i> Operational Forecast Demo</h2>
+    <div class="grid grid-2">
+        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-map-location-dot"></i></div><h3>Forecast Maps (+1/+2/+3/+5d)</h3></div><img src="/figures/fig17_forecast_maps.png" alt="Forecast Maps"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">Auto-regressive rollout forecast maps with the local P95 heatwave contour.</p></div>
+        <div class="card"><div class="card-header"><div class="card-icon"><i class="fas fa-chart-simple"></i></div><h3>Forecast Summary</h3></div><img src="/figures/fig18_forecast_summary.png" alt="Forecast Summary"><p style="margin-top:10px;color:var(--text-muted);font-size:0.87em;">India-mean forecasted Tmax and % of India under heatwave conditions by lead day.</p></div>
     </div>
 </div><!-- /results -->
 
@@ -919,6 +1038,10 @@ function showSection(id, btn) {
             if (!window.mapInitialized) { initializeMap(); window.mapInitialized = true; }
             else if (window.leafletMap) { window.leafletMap.invalidateSize(); }
         }, 200);
+    }
+    if (id === 'livedata' && !window.liveDataLoaded) {
+        window.liveDataLoaded = true;
+        loadLiveData();
     }
 }
 
@@ -1053,6 +1176,106 @@ function initializeMap() {
         });
 
         setTimeout(() => window.leafletMap.invalidateSize(), 300);
+    });
+}
+
+// ===== LOAD LIVE DATA TAB =====
+function loadLiveData() {
+    fetch('/live_data')
+    .then(r => r.json())
+    .then(data => {
+        // --- status cards ---
+        const statusEl = document.getElementById('live-model-status');
+        const subEl     = document.getElementById('live-model-sub');
+        if (data.model_ready) {
+            statusEl.innerHTML = '<span class="live-status-dot ok"></span>ConvLSTM Live';
+            subEl.textContent  = 'Serving real predictions';
+        } else {
+            statusEl.innerHTML = '<span class="live-status-dot warn"></span>Demo Mode';
+            subEl.textContent  = 'Model/stats not loaded — showing random values';
+        }
+        document.getElementById('live-last-refresh').textContent     = data.last_refreshed || '—';
+        document.getElementById('live-last-refresh-sub').textContent = data.last_refreshed
+            ? `Next due in ~${data.minutes_until_next_refresh} min` : 'Not yet refreshed';
+        document.getElementById('live-refresh-interval').textContent = data.refresh_interval_minutes + ' min';
+
+        // --- caveats (render from backend so they stay in sync with the code) ---
+        if (data.caveats && data.caveats.length) {
+            document.getElementById('live-caveats').innerHTML = data.caveats.map(c =>
+                `<div class="caveat-item"><i class="fas fa-triangle-exclamation"></i><span>${c}</span></div>`
+            ).join('');
+        }
+
+        const daily = data.daily || [];
+        if (!daily.length) {
+            document.getElementById('live-data-tbody').innerHTML =
+                '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">No live feed available yet — showing demo values only.</td></tr>';
+            return;
+        }
+
+        const labels    = daily.map(d => d.date);
+        const forecastFromIdx = daily.findIndex(d => d.is_forecast);
+
+        // --- temperature chart ---
+        const ctxT = document.getElementById('live-temp-chart').getContext('2d');
+        new Chart(ctxT, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [
+                    { label: 'India-mean Tmax (°C)', data: daily.map(d => d.tmax), borderColor:'rgba(198,40,40,1)', backgroundColor:'rgba(198,40,40,0.08)', borderWidth:3, fill:true, tension:0.35, pointRadius:3 },
+                    { label: 'India-mean Tmin (°C)', data: daily.map(d => d.tmin), borderColor:'rgba(21,101,192,1)', backgroundColor:'transparent', borderWidth:2, borderDash:[6,4], tension:0.35, pointRadius:3 },
+                ]
+            },
+            options: {
+                responsive:true, maintainAspectRatio:false,
+                plugins: { legend:{ labels:{ color:'#4a5568', usePointStyle:true } },
+                           title:{ display:true, text:'Raw Open-Meteo Temperature Feed (history + forecast)', color:'#4a5568', font:{size:12} } },
+                scales: { y:{ ticks:{ color:'#8896a5', callback: v => v+'°C' }, grid:{ color:'rgba(0,0,0,0.05)' } },
+                          x:{ ticks:{ color:'#4a5568', font:{size:10} }, grid:{ display:false } } }
+            }
+        });
+
+        // --- atmospheric chart ---
+        const ctxA = document.getElementById('live-atmos-chart').getContext('2d');
+        new Chart(ctxA, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [
+                    { label: 'Relative Humidity (%)', data: daily.map(d => d.rel_humidity), borderColor:'rgba(21,101,192,1)', backgroundColor:'transparent', borderWidth:2, tension:0.35, pointRadius:2, yAxisID:'y' },
+                    { label: 'Cloud Fraction (%)',     data: daily.map(d => d.cloud_fraction), borderColor:'rgba(96,125,139,1)', backgroundColor:'transparent', borderWidth:2, tension:0.35, pointRadius:2, yAxisID:'y' },
+                    { label: 'Wind Speed (m/s)',        data: daily.map(d => d.wind_speed), borderColor:'rgba(46,125,50,1)', backgroundColor:'transparent', borderWidth:2, tension:0.35, pointRadius:2, yAxisID:'y1' },
+                ]
+            },
+            options: {
+                responsive:true, maintainAspectRatio:false,
+                plugins: { legend:{ labels:{ color:'#4a5568', usePointStyle:true } },
+                           title:{ display:true, text:'Raw Open-Meteo Atmospheric Feed (history + forecast)', color:'#4a5568', font:{size:12} } },
+                scales: {
+                    y:  { position:'left',  ticks:{ color:'#8896a5' }, grid:{ color:'rgba(0,0,0,0.05)' }, title:{ display:true, text:'%', color:'#8896a5' } },
+                    y1: { position:'right', ticks:{ color:'#8896a5' }, grid:{ display:false }, title:{ display:true, text:'m/s', color:'#8896a5' } },
+                    x:  { ticks:{ color:'#4a5568', font:{size:10} }, grid:{ display:false } }
+                }
+            }
+        });
+
+        // --- raw table ---
+        document.getElementById('live-data-tbody').innerHTML = daily.map(d => `
+            <tr class="${d.is_forecast ? 'forecast-row' : ''}">
+                <td>${d.date}${d.is_forecast ? ' (forecast)' : ''}</td>
+                <td>${d.tmax != null ? d.tmax.toFixed(1) : '—'}</td>
+                <td>${d.tmin != null ? d.tmin.toFixed(1) : '—'}</td>
+                <td>${d.rel_humidity != null ? d.rel_humidity.toFixed(0) : '—'}</td>
+                <td>${d.cloud_fraction != null ? d.cloud_fraction.toFixed(0) : '—'}</td>
+                <td>${d.wind_speed != null ? d.wind_speed.toFixed(1) : '—'}</td>
+                <td>${d.soil_moisture != null ? d.soil_moisture.toFixed(3) : '—'}</td>
+            </tr>
+        `).join('');
+    })
+    .catch(() => {
+        document.getElementById('live-data-tbody').innerHTML =
+            '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Could not reach the live data endpoint.</td></tr>';
     });
 }
 
@@ -1208,7 +1431,70 @@ function displayForecastChart(hs, idx) {
 # ================= FIGURES =================
 @app.route('/figures/<path:filename>')
 def serve_figures(filename):
-    return send_from_directory('figures', filename)
+    import os
+    if os.path.exists('figures'):
+        return send_from_directory('figures', filename)
+    return send_from_directory('output', filename)
+
+# ================= LIVE DATA (transparency endpoint) =================
+LIVE_CAVEATS = [
+    "Net shortwave radiation is approximated as raw Open-Meteo shortwave_radiation "
+    "(no sw-up/albedo term available on the free tier, unlike CERES sw_net used in training).",
+    "Longwave downwelling is not available from Open-Meteo — filled with the constant "
+    "training-period mean for this channel, so it carries no real daily signal.",
+    "Soil moisture uses Open-Meteo's 0–1cm surface layer, shallower than the ERA5 layer "
+    "used in training.",
+]
+
+@app.route("/live_data")
+def live_data():
+    """Exposes the raw India-mean Open-Meteo feed (pre-normalisation, pre-model)
+    plus cache/model status, so the Live Data tab can show exactly what's being
+    fed into the ConvLSTM rather than only its output."""
+    ensure_cache_fresh()
+
+    ts = FORECAST_CACHE.get("timestamp")
+    minutes_until_next = None
+    last_refreshed_str = None
+    if ts is not None:
+        last_refreshed_str = ts.strftime("%Y-%m-%d %H:%M UTC")
+        elapsed = (datetime.utcnow() - ts).total_seconds() / 60.0
+        minutes_until_next = max(0, round(REFRESH_MINUTES - elapsed))
+
+    daily = []
+    raw = FORECAST_CACHE.get("raw_daily")
+    if raw:
+        daily = raw
+    else:
+        # Fallback to realistic mock values if cache is empty (e.g. demo mode / model not loaded)
+        today = datetime.utcnow().date()
+        for offset in range(-PAST_DAYS, FORECAST_DAYS + 1):
+            d = today + timedelta(days=offset)
+            day_tmax = 35.0 + 3.0 * np.sin(offset / 3.0) + np.random.uniform(-1, 1)
+            day_tmin = 25.0 + 2.0 * np.sin(offset / 3.0) + np.random.uniform(-1, 1)
+            day_rh = 60.0 - 10.0 * np.sin(offset / 3.0) + np.random.uniform(-5, 5)
+            day_cloud = 40.0 + 20.0 * np.cos(offset / 4.0) + np.random.uniform(-10, 10)
+            day_wind = 4.0 + 1.5 * np.sin(offset / 2.0) + np.random.uniform(-0.5, 0.5)
+            day_sm = 0.15 + 0.05 * np.sin(offset / 5.0) + np.random.uniform(-0.01, 0.01)
+            daily.append({
+                "date": d.strftime("%Y-%m-%d"),
+                "tmax": round(day_tmax, 2),
+                "tmin": round(day_tmin, 2),
+                "rel_humidity": round(day_rh, 1),
+                "cloud_fraction": round(day_cloud, 1),
+                "wind_speed": round(day_wind, 2),
+                "soil_moisture": round(day_sm, 3),
+                "is_forecast": offset > 0
+            })
+
+    return jsonify({
+        "model_ready":               _MODEL_READY,
+        "last_refreshed":            last_refreshed_str,
+        "minutes_until_next_refresh": minutes_until_next,
+        "refresh_interval_minutes":  REFRESH_MINUTES,
+        "caveats":                   LIVE_CAVEATS,
+        "daily":                     daily,
+    })
 
 # ================= PREDICT =================
 @app.route("/predict", methods=["POST"])
